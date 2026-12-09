@@ -474,12 +474,21 @@ public class CloudflareStorage implements CloudflareConfig, StorageInterface {
                     continue;
                 }
 
-                s3Client.deleteObjects(
+                var response = s3Client.deleteObjects(
                     DeleteObjectsRequest.builder()
                         .bucket(bucket)
                         .delete(d -> d.objects(keys))
                         .build()
-                ).deleted().stream()
+                );
+                // DeleteObjects answers 200 even when some keys fail, those are only listed in errors()
+                if (response.hasErrors() && !response.errors().isEmpty()) {
+                    var first = response.errors().getFirst();
+                    throw new IOException(
+                        "Failed to delete " + response.errors().size() + " object(s) under '" + prefix + "', first: "
+                            + first.key() + " (" + first.code() + ")"
+                    );
+                }
+                response.deleted().stream()
                     .map(DeletedObject::key)
                     .forEach(deleted::add);
             } while (continuationToken != null);
